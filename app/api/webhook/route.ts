@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
             contents,
             generationConfig: {
               temperature: 0.7,
-              maxOutputTokens: 500,
+              maxOutputTokens: 1500,
             },
           }),
         }
@@ -115,8 +115,11 @@ export async function POST(req: NextRequest) {
         console.error('Gemini API Error:', JSON.stringify(geminiData));
       }
 
+      const parts = geminiData?.candidates?.[0]?.content?.parts || [];
+      const textPart = parts.find((p: { text?: string }) => typeof p.text === 'string')?.text;
+
       const aiReply =
-        geminiData?.candidates?.[0]?.content?.parts?.[0]?.text ||
+        textPart ||
         'Assalam-o-Alaikum! 🌸 Velora147 mein khush amdeed. Hamari team jald hi aap se rabta karegi.';
 
       history.push({ role: 'model', text: aiReply });
@@ -133,7 +136,7 @@ export async function POST(req: NextRequest) {
 }
 
 async function sendWhatsAppMessage(to: string, text: string) {
-  await fetch(`https://graph.facebook.com/v21.0/${PHONE_NUMBER_ID}/messages`, {
+  const waRes = await fetch(`https://graph.facebook.com/v21.0/${PHONE_NUMBER_ID}/messages`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${WHATSAPP_TOKEN}`,
@@ -146,4 +149,9 @@ async function sendWhatsAppMessage(to: string, text: string) {
       text: { body: text },
     }),
   });
+
+  if (!waRes.ok) {
+    const waErr = await waRes.text();
+    console.error('WhatsApp Send Error:', waErr);
+  }
 }
