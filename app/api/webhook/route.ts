@@ -4,13 +4,9 @@ const VERIFY_TOKEN = process.env.VERIFY_TOKEN || 'velora147_secret_token';
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN!;
 const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID || '1411485922047606';
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
-
-// Optional: Apna personal number (923XXXXXXXXX) Vercel mein ADMIN_PHONE ke naam se save kar sakte hain
 const ADMIN_PHONE = process.env.ADMIN_PHONE || '';
 
 let LIVE_TRAINING_NOTES: string[] = [];
-
-// Har customer ki recent chat yaad rakhne ke liye (max 10 messages)
 const chatMemory = new Map<string, { role: 'user' | 'model'; text: string }[]>();
 
 const BASE_SHOP_INSTRUCTIONS = `
@@ -73,7 +69,6 @@ export async function POST(req: NextRequest) {
       const customerPhone = message.from;
       const customerText = message.text.body.trim();
 
-      // 1. Live Training Command (e.g., "TRAIN: Aaj perfumes par 20% off hai")
       if (
         customerText.toUpperCase().startsWith('TRAIN:') &&
         (!ADMIN_PHONE || customerPhone === ADMIN_PHONE)
@@ -89,7 +84,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ status: 'trained' }, { status: 200 });
       }
 
-      // 2. Chat history load karein taake bot ko pichli baat yaad rahe
       const history = chatMemory.get(customerPhone) || [];
       history.push({ role: 'user', text: customerText });
       if (history.length > 10) history.splice(0, history.length - 10);
@@ -99,7 +93,6 @@ export async function POST(req: NextRequest) {
         parts: [{ text: msg.text }],
       }));
 
-      // 3. Gemini AI se detailed reply generate karein
       const geminiRes = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
         {
@@ -122,11 +115,11 @@ export async function POST(req: NextRequest) {
         console.error('Gemini API Error:', JSON.stringify(geminiData));
       }
 
+      const errorReason = geminiData?.error?.message || JSON.stringify(geminiData);
       const aiReply =
         geminiData?.candidates?.[0]?.content?.parts?.[0]?.text ||
-        'Assalam-o-Alaikum! Velora147 mein khush amdeed. Hamari team jald hi aap se rabta karegi.';
+        `Debug Error: ${errorReason}`;
 
-      // Bot ka jawab bhi history mein save karein
       history.push({ role: 'model', text: aiReply });
       chatMemory.set(customerPhone, history);
 
@@ -134,7 +127,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ status: 'ok' }, { status: 200 });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Webhook Error:', error);
     return NextResponse.json({ status: 'error' }, { status: 500 });
   }
