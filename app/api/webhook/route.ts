@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
       }));
 
       const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -115,10 +115,9 @@ export async function POST(req: NextRequest) {
         console.error('Gemini API Error:', JSON.stringify(geminiData));
       }
 
-      const errorReason = geminiData?.error?.message || JSON.stringify(geminiData);
       const aiReply =
         geminiData?.candidates?.[0]?.content?.parts?.[0]?.text ||
-        `Debug Error: ${errorReason}`;
+        'Assalam-o-Alaikum! 🌸 Velora147 mein khush amdeed. Hamari team jald hi aap se rabta karegi.';
 
       history.push({ role: 'model', text: aiReply });
       chatMemory.set(customerPhone, history);
@@ -127,7 +126,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ status: 'ok' }, { status: 200 });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Webhook Error:', error);
     return NextResponse.json({ status: 'error' }, { status: 500 });
   }
