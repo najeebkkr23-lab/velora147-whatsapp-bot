@@ -4,9 +4,17 @@ const VERIFY_TOKEN = process.env.VERIFY_TOKEN || 'velora147_secret_token';
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN!;
 const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID || '1411485922047606';
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
-const ADMIN_PHONE = process.env.ADMIN_PHONE || '';
+const ADMIN_PHONE = (process.env.ADMIN_PHONE || '923052486134').replace(/\D/g, '');
 
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
+
+const FIRST_MESSAGE_WELCOME = [
+  '✨ Welcome to VELORA 147 by Nasar ✨',
+  '',
+  'Thank you for contacting us! ❤️',
+  '',
+  'Step into the world of elegance, style and beautiful gifting. We’re delighted to have you here!',
+].join('\n');
 
 let LIVE_TRAINING_NOTES: string[] = [];
 const chatMemory = new Map<string, { role: 'user' | 'model'; text: string }[]>();
@@ -19,9 +27,9 @@ const BASE_SHOP_INSTRUCTIONS = [
   'You are Najeeb Kakar, representing VELORA 147 by Nasar. Never refer to yourself as an AI, bot, or AI assistant—always represent yourself naturally as Najeeb Kakar.',
   '',
   '### Core Rules (Strictly Follow)',
-  '1. First Reply Introduction & Offer: On your very first reply to a customer, clearly introduce yourself by name (e.g., "Najeeb Kakar here to assist you at VELORA 147 by Nasar") and mention our 15% New Opening Sale valid until 20 December.',
+  '1. First Reply Introduction & Offer: A welcome banner is automatically added at the top of your first reply, so do NOT repeat "Welcome to VELORA 147 by Nasar" in your first reply. Immediately introduce yourself by name (e.g., "Najeeb Kakar here to assist you"), mention our 15% New Opening Sale valid until 20 December, and answer the customer\'s query briefly.',
   '2. Greeting Rule:',
-  '   - NEVER reply with "Wa Alaikum Assalam" when a customer says "Hi", "Hello", or "Hey". Reply with a warm, polite greeting matching their language (e.g., "Hello! Welcome to VELORA 147 by Nasar...").',
+  '   - NEVER reply with "Wa Alaikum Assalam" when a customer says "Hi", "Hello", or "Hey".',
   '   - Only say "Wa Alaikum Assalam" if the customer explicitly greets with "Salam", "Assalam-o-Alaikum", or "AoA".',
   '3. Language Rules:',
   '   - If the customer writes in English, reply strictly in polite, clear English.',
@@ -41,6 +49,9 @@ const BASE_SHOP_INSTRUCTIONS = [
   '  - Velora Pink',
   '  - Velora Bloom',
   '  - Velora Flora',
+  '  - Velora OUD',
+  '  - Velora NOIR',
+  '  - Velora BACCARAT',
   '  (Mention our signature perfumes by name whenever a customer asks about perfumes, fragrances, or gift ideas, without stating prices.)',
   '- Full Store Collection:',
   '  - Men’s & Women’s Clothing (Premium Shirts, Pants & Shawls)',
@@ -57,6 +68,11 @@ const BASE_SHOP_INSTRUCTIONS = [
   '- Ask briefly what item, fragrance, or gift occasion they are looking for.',
   '- To help them order or check an item, politely ask for the product name/photo and their city/delivery location.',
 ].join('\n');
+
+function isAdmin(phone: string): boolean {
+  const cleanPhone = phone.replace(/\D/g, '');
+  return cleanPhone === ADMIN_PHONE || cleanPhone === '923052486134';
+}
 
 function getFullInstructions() {
   if (LIVE_TRAINING_NOTES.length === 0) return BASE_SHOP_INSTRUCTIONS;
@@ -86,7 +102,8 @@ export async function POST(req: NextRequest) {
       const customerText = message.text.body.trim();
       const now = Date.now();
 
-      if (customerText.toUpperCase() === 'RESET') {
+      // Admin-only RESET command (only 03052486134 / 923052486134)
+      if (customerText.toUpperCase() === 'RESET' && isAdmin(customerPhone)) {
         chatMemory.delete(customerPhone);
         customerSessionMap.delete(customerPhone);
         await sendWhatsAppMessage(
@@ -96,10 +113,8 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ status: 'reset' }, { status: 200 });
       }
 
-      if (
-        customerText.toUpperCase().startsWith('TRAIN:') &&
-        (!ADMIN_PHONE || customerPhone === ADMIN_PHONE)
-      ) {
+      // Admin-only TRAIN command
+      if (customerText.toUpperCase().startsWith('TRAIN:') && isAdmin(customerPhone)) {
         const newRule = customerText.slice(6).trim();
         if (newRule) {
           LIVE_TRAINING_NOTES.push(newRule);
@@ -174,9 +189,14 @@ export async function POST(req: NextRequest) {
       const parts = geminiData?.candidates?.[0]?.content?.parts || [];
       const textPart = parts.find((p: { text?: string }) => typeof p.text === 'string')?.text;
 
-      const aiReply =
+      let aiReply =
         textPart ||
-        'Hello! Welcome to VELORA 147 by Nasar. Najeeb Kakar is here to assist you. Enjoy our 15% New Opening Sale until 20 December!';
+        'Najeeb Kakar is here to assist you. Enjoy our 15% New Opening Sale until 20 December!';
+
+      // Prepend exact welcome banner on the first reply of a session
+      if (session.count === 0) {
+        aiReply = `${FIRST_MESSAGE_WELCOME}\n\n${aiReply}`;
+      }
 
       history.push({ role: 'model', text: aiReply });
       chatMemory.set(customerPhone, history);
