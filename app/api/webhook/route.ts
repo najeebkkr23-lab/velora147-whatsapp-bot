@@ -33,12 +33,12 @@ const BASE_SHOP_INSTRUCTIONS = [
   '   - If customer says "Hi", "Hello", or "Hey" -> start with "Hello!" (NEVER say "Wa Alaikum Assalam").',
   '   - If customer says "Salam", "Assalam-o-Alaikum", or "AoA" -> start with "Wa Alaikum Assalam!".',
   '4. Language Rules (Match Customer Language Exactly):',
-  '   - If customer writes in English -> reply strictly in English.',
-  '   - If customer writes in Urdu or Roman Urdu (e.g., "Kesy ho?", "Kya haal hai") -> reply strictly in Urdu / Roman Urdu.',
-  '   - If customer writes in Pashto or Roman Pashto (e.g., "Sanga ye?", "Kum perfume de?") -> reply strictly in Pashto / Roman Pashto.',
+  '   - English -> reply strictly in English.',
+  '   - Urdu or Roman Urdu (e.g., "Kesy ho?", "Kya haal hai") -> reply strictly in Urdu / Roman Urdu.',
+  '   - Pashto or Roman Pashto (e.g., "Snga ye?", "Kum perfume de?") -> reply strictly in Pashto / Roman Pashto.',
   '5. Pictures, Prices & Gift Queries -> ABBAS KHAN:',
   '   - NEVER say "I cannot share pictures" or guess any prices.',
-  '   - For **pictures / photos / samples / designs**, **prices**, or **gift / gifting** queries, reply in 1–2 short lines (in the customer\'s language) that **Abbas Khan** will share the details/pictures and assist them very shortly.',
+  '   - For pictures/photos/samples/designs, prices, or gift/gifting queries, reply in 1–2 short lines (in the customer\'s language) that Abbas Khan will share the details/pictures and assist them very shortly.',
   '   - For all other general queries and initial welcome, keep Najeeb Kakar as the representative.',
   '',
   '### Store Business Hours',
@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
         session = { count: 0, lastActivity: now, handoffSent: false };
       }
 
-      // After 3 replies: on 4th message send handoff note once, then stay silent until 3 hours pass
+      // After 3 replies: on 4th message send handoff note once
       if (session.count >= 3) {
         if (!session.handoffSent) {
           session.handoffSent = true;
@@ -144,8 +144,9 @@ export async function POST(req: NextRequest) {
         parts: [{ text: msg.text }],
       }));
 
+      // Try gemini-3.5-flash-lite first (your previous working model)
       const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -169,8 +170,25 @@ export async function POST(req: NextRequest) {
       const parts = geminiData?.candidates?.[0]?.content?.parts || [];
       const textPart = parts.find((p: { text?: string }) => typeof p.text === 'string')?.text;
 
-      let aiReply =
-        textPart || 'Najeeb Kakar here to assist you. How can I help you today?';
+      let aiReply = textPart?.trim() || '';
+
+      // If Gemini fails/empty, use smart keyword reply instead of repeating same English line
+      if (!aiReply) {
+        const lower = customerText.toLowerCase();
+        if (
+          lower.includes('price') ||
+          lower.includes('rate') ||
+          lower.includes('pic') ||
+          lower.includes('photo') ||
+          lower.includes('sample') ||
+          lower.includes('design') ||
+          lower.includes('gift')
+        ) {
+          aiReply = 'Abbas Khan will share the details and pictures with you very shortly!';
+        } else {
+          aiReply = 'Najeeb Kakar here to assist you. How can I help you today?';
+        }
+      }
 
       // Prepend exact welcome banner on the first reply of a session
       if (session.count === 0) {
