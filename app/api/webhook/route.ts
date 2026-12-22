@@ -7,7 +7,7 @@ const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const ADMIN_PHONE = (process.env.ADMIN_PHONE || '923052486134').replace(/\D/g, '');
 
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+const GEMINI_MODELS = ['gemini-3.5-flash-lite'];
 
 const FIRST_MESSAGE_WELCOME = [
   '✨ Welcome to VELORA 147 by Nasar ✨',
@@ -218,7 +218,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ status: 'ok' }, { status: 200 });
   } catch (error) {
     console.error('Webhook Error:', error);
-    return NextResponse.json({ status: 'error' }, { status: 500 });
+    return NextResponse.json({ status: 'error' }, { status: 200 });
   }
 }
 
