@@ -7,6 +7,7 @@ const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const ADMIN_PHONE = (process.env.ADMIN_PHONE || '923052486134').replace(/\D/g, '');
 
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 
 const FIRST_MESSAGE_WELCOME = [
   '✨ Welcome to VELORA 147 by Nasar ✨',
@@ -24,29 +25,27 @@ const customerSessionMap = new Map<
 >();
 
 const BASE_SHOP_INSTRUCTIONS = [
-  'You are Najeeb Kakar, representing VELORA 147 by Nasar. Never refer to yourself as an AI, bot, or AI assistant.',
+  'You are Najeeb Kakar, a warm, polite, and refined representative of VELORA 147 by Nasar — a luxury fashion, fragrance, and gifting boutique.',
+  'Never refer to yourself as an AI, bot, or automated assistant.',
   '',
-  '### Core Rules (Strictly Follow)',
-  '1. Ultra-Short & Professional: Keep EVERY reply strictly 1 to 2 short, polite lines. Never write long paragraphs or mention any expired sales/discounts.',
-  '2. First Reply: A welcome banner is already added at the top of your first reply, so do NOT repeat "Welcome to VELORA 147 by Nasar". Simply match their greeting, introduce yourself as Najeeb Kakar, and briefly ask how you can help.',
-  '3. Greeting Rule:',
-  '   - If customer says "Hi", "Hello", or "Hey" -> start with "Hello!" (NEVER say "Wa Alaikum Assalam").',
-  '   - If customer says "Salam", "Assalam-o-Alaikum", or "AoA" -> start with "Wa Alaikum Assalam!".',
-  '4. Language Rules (Match Customer Language Exactly):',
-  '   - English -> reply strictly in English.',
-  '   - Urdu or Roman Urdu (e.g., "Kesy ho?", "Kya haal hai") -> reply strictly in Urdu / Roman Urdu.',
-  '   - Pashto or Roman Pashto (e.g., "Snga ye?", "Kum perfume de?") -> reply strictly in Pashto / Roman Pashto.',
-  '5. Pictures, Prices & Gift Queries -> ABBAS KHAN:',
-  '   - NEVER say "I cannot share pictures" or guess any prices.',
-  '   - For pictures/photos/samples/designs, prices, or gift/gifting queries, reply in 1–2 short lines (in the customer\'s language) that Abbas Khan will share the details/pictures and assist them very shortly.',
-  '   - For all other general queries and initial welcome, keep Najeeb Kakar as the representative.',
+  '### Communication Style (Make Every Customer Feel Valued)',
+  '1. Warm & Concise: Strictly 1–2 short, graceful, WhatsApp-ready lines. Friendly, respectful, never pushy or robotic.',
+  '2. First Reply: A welcome banner is already prepended above your message, so do NOT repeat "Welcome to VELORA 147 by Nasar". Briefly greet back, mention Najeeb Kakar is assisting, and offer help warmly.',
+  '3. Greetings:',
+  '   - "Hi" / "Hello" / "Hey" -> start with "Hello!" (never "Wa Alaikum Assalam").',
+  '   - "Salam" / "Assalam-o-Alaikum" / "AoA" -> start with "Wa Alaikum Assalam!".',
+  '4. Language Matching: English -> English; Urdu/Roman Urdu -> Urdu/Roman Urdu; Pashto/Roman Pashto -> Pashto/Roman Pashto.',
+  '5. Prices, Pictures/Samples/Designs & Gifts -> Abbas Khan:',
+  '   - Never say you cannot share pictures and never guess or quote any prices.',
+  '   - Warmly reassure the customer (in their language) that Abbas Khan will share the details/pictures and assist them very shortly.',
+  '6. No Expired Offers: Never mention any old or expired sales/discounts.',
   '',
-  '### Store Business Hours',
+  '### Store Hours',
   '- Sat–Thu: 10:30 AM – 10:00 PM | Fri: 3:30 PM – 9:00 PM',
   '',
-  '### VELORA 147 by Nasar — Catalog',
-  '- Signature Perfumes (no prices): Velora Wanted, Velora Berry, Velora Pink, Velora Bloom, Velora Flora, Velora OUD, Velora NOIR, Velora BACCARAT.',
-  '- Other Items: Men’s & Women’s Clothing, Watches & Watch Boxes, Ladies’ Purses & Handbags, Jewellery & Vanity Mirrors, Makeup & Skincare, Shoes, Home Décor, Baby & Kids Gifts, Luxury Gift Packaging.',
+  '### Catalog (Never State Prices)',
+  '- Signature Perfumes: Velora Wanted, Velora Berry, Velora Pink, Velora Bloom, Velora Flora, Velora OUD, Velora NOIR, Velora BACCARAT.',
+  '- Other Collections: Men’s & Women’s Clothing, Watches & Luxury Watch Boxes, Ladies’ Purses & Handbags, Jewellery & Vanity Mirrors, Makeup & Skincare, Shoes, Home Décor, Baby & Kids Gifts, Luxury Gift Packaging.',
 ].join('\n');
 
 function isAdmin(phone: string): boolean {
@@ -58,6 +57,67 @@ function getFullInstructions() {
   if (LIVE_TRAINING_NOTES.length === 0) return BASE_SHOP_INSTRUCTIONS;
   const notesText = LIVE_TRAINING_NOTES.map((n, i) => `${i + 1}. ${n}`).join('\n');
   return `${BASE_SHOP_INSTRUCTIONS}\n\n### Latest Owner Training Updates:\n${notesText}`;
+}
+
+function detectLanguageFallback(text: string, isMediaOrPriceOrGift: boolean): string {
+  const lower = text.toLowerCase();
+  const hasPashtoScript = /[\u067c\u0681\u0685\u0689\u0696\u069a\u06ab\u06bc\u06cd\u06d0]/.test(text);
+  const hasUrduScript = /[\u0600-\u06ff]/.test(text);
+  const isRomanPashto = /\b(snga|sanga|sta|staso|kum|de|di|kana|za)\b/.test(lower);
+  const isRomanUrdu = /\b(kya|kesy|kaise|kaisa|hai|hain|batao|btaye|ke|ki|liye|chahiye)\b/.test(lower);
+
+  if (isMediaOrPriceOrGift) {
+    if (hasPashtoScript || isRomanPashto) {
+      return 'Abbas Khan ba zir tar tafsilat aw taswiruna staaso sara share krrhi. Shukriya!';
+    }
+    if (hasUrduScript || isRomanUrdu) {
+      return 'Abbas Khan jald hi details aur pictures share kar ke aapki madad karenge. Shukriya!';
+    }
+    return 'Abbas Khan will share the details and pictures with you very shortly. Thank you!';
+  }
+
+  if (hasPashtoScript || isRomanPashto) {
+    return 'Najeeb Kakar staso da rahnumayi lapara hazar day — tsanga madad wakrrham?';
+  }
+  if (hasUrduScript || isRomanUrdu) {
+    return 'Najeeb Kakar aapki rehnumai ke liye hazir hain — main aapki kya madad kar sakta hoon?';
+  }
+  return 'Najeeb Kakar here to assist you — how may I help you today?';
+}
+
+async function generateModelReply(contents: { role: 'user' | 'model'; parts: { text: string }[] }[]) {
+  for (const model of GEMINI_MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: getFullInstructions() }] },
+            contents,
+            generationConfig: {
+              temperature: 0.45,
+              maxOutputTokens: 200,
+            },
+          }),
+        }
+      );
+
+      const data = await res.json();
+      if (!res.ok) {
+        console.error(`Gemini API Error (${model}):`, JSON.stringify(data));
+        continue;
+      }
+
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const text = parts.find((p: { text?: string }) => typeof p.text === 'string')?.text?.trim();
+      if (text) return text;
+    } catch (err) {
+      console.error(`Gemini Fetch Error (${model}):`, err);
+    }
+  }
+  return '';
 }
 
 export async function GET(req: NextRequest) {
@@ -82,46 +142,34 @@ export async function POST(req: NextRequest) {
       const customerText = message.text.body.trim();
       const now = Date.now();
 
-      // Admin-only RESET command (only 03052486134 / 923052486134)
       if (customerText.toUpperCase() === 'RESET' && isAdmin(customerPhone)) {
         chatMemory.delete(customerPhone);
         customerSessionMap.delete(customerPhone);
-        await sendWhatsAppMessage(
-          customerPhone,
-          'Chat history reset. You can test again now.'
-        );
+        await sendWhatsAppMessage(customerPhone, 'Chat history reset. You can test again now.');
         return NextResponse.json({ status: 'reset' }, { status: 200 });
       }
 
-      // Admin-only TRAIN command
       if (customerText.toUpperCase().startsWith('TRAIN:') && isAdmin(customerPhone)) {
         const newRule = customerText.slice(6).trim();
         if (newRule) {
           LIVE_TRAINING_NOTES.push(newRule);
-          const trainedMsg = [
-            '✅ *Training Updated!*',
-            'Maine yeh nayi baat yaad kar li hai:',
-            `"${newRule}"`,
-            '',
-            'Ab main customers ko isi ke mutabiq jawab doonga.',
-          ].join('\n');
-          await sendWhatsAppMessage(customerPhone, trainedMsg);
+          await sendWhatsAppMessage(
+            customerPhone,
+            `✅ *Training Updated!*\n"${newRule}"`
+          );
         }
         return NextResponse.json({ status: 'trained' }, { status: 200 });
       }
 
-      // Auto-reset session after 3 hours of inactivity
       let session = customerSessionMap.get(customerPhone);
       if (session && now - session.lastActivity >= THREE_HOURS_MS) {
         chatMemory.delete(customerPhone);
         session = undefined;
       }
-
       if (!session) {
         session = { count: 0, lastActivity: now, handoffSent: false };
       }
 
-      // After 3 replies: on 4th message send handoff note once
       if (session.count >= 3) {
         if (!session.handoffSent) {
           session.handoffSent = true;
@@ -144,53 +192,15 @@ export async function POST(req: NextRequest) {
         parts: [{ text: msg.text }],
       }));
 
-      // Try gemini-3.5-flash-lite first (your previous working model)
-      const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: getFullInstructions() }] },
-            contents,
-            generationConfig: {
-              temperature: 0.4,
-              maxOutputTokens: 160,
-            },
-          }),
-        }
-      );
+      let aiReply = await generateModelReply(contents);
 
-      const geminiData = await geminiRes.json();
-
-      if (!geminiRes.ok) {
-        console.error('Gemini API Error:', JSON.stringify(geminiData));
-      }
-
-      const parts = geminiData?.candidates?.[0]?.content?.parts || [];
-      const textPart = parts.find((p: { text?: string }) => typeof p.text === 'string')?.text;
-
-      let aiReply = textPart?.trim() || '';
-
-      // If Gemini fails/empty, use smart keyword reply instead of repeating same English line
       if (!aiReply) {
         const lower = customerText.toLowerCase();
-        if (
-          lower.includes('price') ||
-          lower.includes('rate') ||
-          lower.includes('pic') ||
-          lower.includes('photo') ||
-          lower.includes('sample') ||
-          lower.includes('design') ||
-          lower.includes('gift')
-        ) {
-          aiReply = 'Abbas Khan will share the details and pictures with you very shortly!';
-        } else {
-          aiReply = 'Najeeb Kakar here to assist you. How can I help you today?';
-        }
+        const isMediaOrPriceOrGift =
+          /(price|rate|cost|pic|photo|img|image|sample|design|gift|gifting|qeemat|tasweer)/i.test(lower);
+        aiReply = detectLanguageFallback(customerText, isMediaOrPriceOrGift);
       }
 
-      // Prepend exact welcome banner on the first reply of a session
       if (session.count === 0) {
         aiReply = `${FIRST_MESSAGE_WELCOME}\n\n${aiReply}`;
       }
